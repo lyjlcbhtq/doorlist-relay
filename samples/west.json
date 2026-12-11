@@ -1,0 +1,41 @@
+{
+  "format": "doorlist-relay/v1",
+  "session": "fixture-night-01",
+  "ledgers": {
+    "EAST": [],
+    "WEST": [
+      {
+        "seq": 1,
+        "pass": "DL-1042",
+        "time": 1797015650000,
+        "error": 2,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "hash": "99c8976c923be522cee1f852c1e20313c1ec81afef2d5694e67ef6a80480974e"
+      },
+      {
+        "seq": 2,
+        "pass": "DL-1081",
+        "time": 1797015659000,
+        "error": 7,
+        "prev": "99c8976c923be522cee1f852c1e20313c1ec81afef2d5694e67ef6a80480974e",
+        "hash": "2ffc53a64702554d9deaa836fb0d0f96e20fc7ec53227a98fbe3245282a3932c"
+      },
+      {
+        "seq": 3,
+        "pass": "DL-1199",
+        "time": 1797015745000,
+        "error": 3,
+        "prev": "2ffc53a64702554d9deaa836fb0d0f96e20fc7ec53227a98fbe3245282a3932c",
+        "hash": "cf25aa5c75426e4b30cc1372e1b9a0cdb025e46df60372316ebdfdc43e8e0130"
+      },
+      {
+        "seq": 4,
+        "pass": "DL-1283",
+        "time": 1797015775000,
+        "error": 4,
+        "prev": "cf25aa5c75426e4b30cc1372e1b9a0cdb025e46df60372316ebdfdc43e8e0130",
+        "hash": "494a6e951f2d495ffb70123a939638bf1abf56f1b1236a0d81792d14ce59286b"
+      }
+    ]
+  }
+}
