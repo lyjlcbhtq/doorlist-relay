@@ -4,9 +4,20 @@ const requested=new URLSearchParams(location.search).get("desk");
 const station=GATES.includes(requested)?requested:null;
 const merger=requested==="MERGE";
 const key="doorlist-relay-v1-"+(station||(merger?"merge":"demo"));
-const time=ms=>new Date(ms).toISOString().slice(11,19);
+const time=ms=>new Date(ms).toISOString().slice(11,ms%1000?23:19);
 const date=ms=>new Date(ms).toISOString().slice(0,10);
-let state, selected=null, storageOK=true, readOnly=false;
+let state, selected=null, storageOK=true, readOnly=false, offlineReady=false;
+// Serialize requests within a tab as soon as the user acts. Web Locks still
+// protect persistent writes across tabs. File reads and exports also take turns.
+let pending=Promise.resolve();
+function enqueue(action){
+  pending=pending.then(action).catch(error=>status(error.message));
+  return pending;
+}
+function showStorage(){
+  el("saved").textContent=readOnly?"Saved ledger failed verification":
+    !storageOK?"Memory-only session":"Stored on this device"+(offlineReady?" · Offline ready":"");
+}
 function element(tag,text,className){
   const node=document.createElement(tag);node.textContent=text;
   if(className)node.className=className;return node;
@@ -36,7 +47,7 @@ function render(){
   el("n-repeat").textContent=rows-items.length;el("n-review").textContent=items.filter(p=>p.review).length;
   const hasWest=state.ledgers.WEST.length>0;
   if(merger){
-    el("mode").textContent="EMPTY RECONCILIATION WORKSPACE";
+    el("mode").textContent=rows?"MERGED WORKSPACE":"EMPTY RECONCILIATION WORKSPACE";
     el("sync-title").textContent="Reconciliation desk";
     el("sync-note").textContent="Import JSON from the independent East and West stations to assemble a common ledger.";
     el("merge-demo").hidden=true;
@@ -50,7 +61,7 @@ function render(){
     el("sync-note").textContent=hasWest?"Inspect repeated pass IDs below. You can import the West sample again to check idempotence.":"Bring in the West desk’s four fictional observations to compare both ledgers.";
     el("merge-demo").textContent=hasWest?"Re-import West ledger ↗":"Merge West ledger ↗";
   }
-  el("saved").textContent=readOnly?"Saved ledger failed verification":storageOK?"Stored on this device":"Memory-only session";
+  showStorage();
   const filter=el("filter").value;
   const visible=items.filter(p=>filter==="review"?p.review:filter==="repeat"?p.rows.length>1:true);
   if(!visible.some(p=>p.pass===selected))selected=visible[0]?.pass??null;
@@ -86,37 +97,47 @@ async function init(){
   if(station){el("gate").value=station;el("gate").disabled=true;}
   else {el("gate").value="EAST";el("gate").disabled=true;}
   el("filter").addEventListener("change",render);
-  el("merge-demo").addEventListener("click",()=>transaction(async current=>{
+  el("merge-demo").addEventListener("click",()=>enqueue(()=>transaction(async current=>{
     const {next,added}=await merge(current,await fixture("WEST"));
     return {next,message:`West pack verified. ${added} new observations added.`,focus:"DL-1081"};
-  }));
+  })));
   el("scan-form").addEventListener("submit",event=>{
-    event.preventDefault();const pass=el("pass").value,gate=station??"EAST";
-    transaction(async current=>{
-      const when=station?Date.now():Math.max(...GATES.flatMap(g=>current.ledgers[g].map(r=>r.time)),Date.UTC(2026,11,11,19))+15000;
-      return {next:await append(current,gate,pass,when,Number(el("uncertainty").value)),message:`Recorded ${pass} at ${gate}.`,focus:pass};
+    event.preventDefault();
+    const pass=el("pass").value,gate=station??"EAST";
+    const recordedAt=station?Date.now():null,error=Number(el("uncertainty").value);
+    return enqueue(()=>transaction(async current=>{
+      const when=recordedAt??Math.max(...GATES.flatMap(g=>current.ledgers[g].map(r=>r.time)),Date.UTC(2026,11,11,19))+15000;
+      return {next:await append(current,gate,pass,when,error),message:`Recorded ${pass} at ${gate}.`,focus:pass};
+    }));
+  });
+  el("upload").addEventListener("change",event=>{
+    const file=event.target.files[0];event.target.value="";if(!file)return;
+    return enqueue(async()=>{
+      if(file.size>1500000){status("The pack exceeds 1.5 MB.");return;}
+      let pack;
+      try{pack=JSON.parse(await file.text());}
+      catch{status("Could not read the selected JSON file.");return;}
+      await transaction(async current=>{
+        const {next,added}=await merge(current,pack);
+        return {next,message:`Pack verified. ${added} new observations added.`};
+      });
     });
   });
-  el("upload").addEventListener("change",async event=>{
-    const file=event.target.files[0];event.target.value="";if(!file)return;
-    if(file.size>1500000){status("The pack exceeds 1.5 MB.");return;}
-    try{const pack=JSON.parse(await file.text());
-      await transaction(async current=>{const {next,added}=await merge(current,pack);return {next,message:`Pack verified. ${added} new observations added.`};});
-    }catch{status("Could not read the selected JSON file.");}
-  });
-  el("export").addEventListener("click",()=>{
+  el("export").addEventListener("click",()=>enqueue(()=>{
     if(readOnly){status("Export disabled for an unverified ledger.");return;}
     const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));
-    const link=document.createElement("a");link.href=url;link.download=`doorlist-${station??"demo"}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status("Ledger file prepared for download.");
-  });
-  window.addEventListener("storage",async event=>{
+    const link=document.createElement("a");link.href=url;link.download=`doorlist-${station??(merger?"merge":"demo")}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status("Ledger file prepared for download.");
+  }));
+  window.addEventListener("storage",event=>{
     if(!storageOK||event.key!==key)return;
-    try {const updated=await stored();state=updated;readOnly=false;render();}
-    catch{readOnly=true;render();status("A saved change failed verification. Edits are paused.");}
+    return enqueue(async()=>{
+      try {state=await stored();readOnly=false;render();}
+      catch{readOnly=true;render();status("A saved change failed verification. Edits are paused.");}
+    });
   });
   render();
   if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready).then(()=>{
-    if(storageOK&&!readOnly)el("saved").textContent="Stored on this device · Offline ready";
+    offlineReady=true;showStorage();
   }).catch(()=>{});
 }
 init().catch(()=>status("Unable to initialize the ledger. Use HTTPS or localhost with Web Crypto support."));

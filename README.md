@@ -26,7 +26,7 @@ For an independent two-device run, load the [East station](https://lyjlcbhtq.git
 
 ## Build and validation
 
-Serve the directory with `python -m http.server 8000` and open localhost:8000. No package install or build step is required for the web app. Run `node --test test.mjs offline.test.mjs` using Node 22 or newer. The application uses JavaScript modules, Web Crypto, localStorage, Web Locks, the File API and a service worker. Offline startup requires a successful initial visit and service-worker installation over HTTPS or localhost. If localStorage is unavailable the view reports memory-only operation. Browser-level storage deletion removes the local history, so export the pack when it needs to survive.
+Serve the directory with `python -m http.server 8000` and open localhost:8000. No package install or build step is required for the web app. Run `node --test test.mjs offline.test.mjs ui.test.mjs` using Node 22 or newer. The application uses JavaScript modules, Web Crypto, localStorage, Web Locks, the File API and a service worker. Offline startup requires a successful initial visit and service-worker installation over HTTPS or localhost. If localStorage is unavailable the view reports memory-only operation. Browser-level storage deletion removes the local history, so export the pack when it needs to survive.
 
 ## Credits
 
